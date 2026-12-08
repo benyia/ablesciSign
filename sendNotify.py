@@ -2,6 +2,7 @@
 # _*_ coding:utf-8 _*_
 
 import os
+import re
 import requests
 import json
 import urllib.parse
@@ -15,21 +16,48 @@ PUSH_PLUS_TOKEN = os.getenv("PUSH_PLUS_TOKEN", "")  # PushPlus的TOKEN
 message_info = ''''''
 
 def serverJ(title, content):
-    """Server酱通知"""
-    if not SCKEY:
+    """Server酱通知（支持 Server酱 Max 与旧版 Turbo）"""
+    sckey = SCKEY.strip()
+    if not sckey:
         print("Server酱的SCKEY未设置")
         return
-    
+
     print("Server酱服务启动")
-    data = {
-        "text": title,
-        "desp": content.replace("\n", "\n\n")
-    }
-    response = requests.post(f"https://sctapi.ftqq.com/{SCKEY}.send", data=data).json()
-    if response.get('code') == 0 or response.get('data', {}).get('errno') == 0:
-        print('Server酱推送成功！')
-    else:
-        print('Server酱推送失败！')
+    desp = content.replace("\n", "\n\n")
+
+    try:
+        # Server酱 Max: Key 格式为 scx-{uid}-{token}
+        max_match = re.match(r"^scx-(\d+)-", sckey)
+        if max_match:
+            uid = max_match.group(1)
+            url = f"https://{uid}.max.ft07.com/v1/send"
+            headers = {
+                "Authorization": f"Bearer {sckey}",
+                "Content-Type": "application/json",
+            }
+            payload = {
+                "title": title,
+                "desp": desp,
+            }
+            response = requests.post(url, json=payload, headers=headers, timeout=30)
+            if 200 <= response.status_code < 300:
+                print("Server酱 Max 推送成功！")
+            else:
+                print(f"Server酱 Max 推送失败！状态码: {response.status_code}, 响应: {response.text}")
+            return
+
+        # 兼容旧版 Server酱 Turbo
+        data = {
+            "text": title,
+            "desp": desp,
+        }
+        response = requests.post(f"https://sctapi.ftqq.com/{sckey}.send", data=data, timeout=30).json()
+        if response.get("code") == 0 or response.get("data", {}).get("errno") == 0:
+            print("Server酱推送成功！")
+        else:
+            print(f"Server酱推送失败！响应: {response}")
+    except Exception as e:
+        print(f"Server酱推送异常: {str(e)}")
 
 def xizhi(title, content):
     """息知通知"""
